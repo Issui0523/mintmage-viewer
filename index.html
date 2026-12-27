@@ -1,0 +1,1068 @@
+<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>MintMage 3D ビューア</title><meta name="description" content="アニメ調の人物3Dモデルを回して見るビューア。光の向き、輪郭線や髪などの表示を切り替えられ、三面図と横に並べて見比べられる。表情と姿勢のボタン、歩く・手を振る・おじぎ・まわるなどの動きの再生、服と髪の揺れがある。緑のリボンのツインテールとクリーム色のローブの魔法使い。">
+<style>
+:root{--ink:#3a2a20;--paper:#f7f6f4;--card:#fffdf8;--line:#d9ccb8;--green:#2f7a55;--gold:#a9792a}
+*{box-sizing:border-box}html,body{margin:0;height:100%;background:var(--paper);color:var(--ink);font:14px/1.5 "Yu Gothic UI","Hiragino Sans",sans-serif;overflow:hidden}
+#stage{position:fixed;inset:0 264px 0 0}#stage canvas{display:block;touch-action:none}#ref{position:fixed;left:0;top:0;bottom:0;width:calc((100% - 264px)/2);display:none;background:var(--paper);border-right:1px solid var(--line);align-items:center;justify-content:center}#ref img{height:100%;max-width:100%;object-fit:contain}
+body.cmp #ref{display:flex}body.cmp #stage{left:calc((100% - 264px)/2)}
+aside{position:fixed;right:0;top:0;bottom:0;width:264px;background:var(--card);border-left:1px solid var(--line);padding:18px 16px;overflow:auto}
+h1{font-size:17px;margin:0 0 2px}p{margin:0 0 14px;font-size:12px;color:#7a6858}h2{font-size:12px;margin:18px 0 6px;color:var(--gold);font-weight:700}
+.g{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}button{font:inherit;font-size:13px;padding:7px 4px;border:1px solid var(--line);background:#fff;border-radius:6px;color:var(--ink);cursor:pointer}button:hover{border-color:var(--green)}button.on{background:var(--green);border-color:var(--green);color:#fff}button:focus-visible,input:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+label{display:flex;align-items:center;gap:8px;padding:4px 0;cursor:pointer}input[type=range]{width:100%;accent-color:var(--green)}input[type=checkbox]{accent-color:var(--green);width:16px;height:16px}
+#mv{margin:6px 0 4px}.wide{width:100%;margin-top:6px}.row input{flex:1}[hidden]{display:none!important}body.drop #stage::after{content:'ここに落とすとモーションを読み込みます';position:absolute;inset:16px;border:2px dashed var(--green);border-radius:12px;display:grid;place-items:center;background:#f7f6f4cc;color:var(--green);font-size:16px}
+#msg{position:fixed;left:20px;bottom:16px;font-size:12px;color:#7a6858}
+@media(max-width:720px){aside{top:auto;left:0;width:100%;height:42%;border-left:0;border-top:1px solid var(--line)}#stage{inset:0 0 42% 0}#ref{width:50%;bottom:42%}body.cmp #stage{left:50%}#msg{left:12px;bottom:calc(42% + 8px);pointer-events:none}}
+.sp{display:none}@media(pointer:coarse){.pc{display:none}.sp{display:inline}button{min-height:44px}label{min-height:40px}}
+</style></head><body><div id="ref"><img id="refimg" alt="参考画"></div><div id="stage"></div>
+<aside><h1>MintMage</h1><p id="info">読み込み中</p>
+<h2>三面図と見比べる</h2><div class="g" id="views"></div>
+<div id="rig"><h2>姿勢</h2><div class="g" id="poses"></div><h2>表情</h2><div class="g" id="faces"></div>
+<h2>モーション</h2><div class="g" id="moves"></div><button id="pick" class="wide">ファイルを読み込む</button><input type="file" id="file" accept=".vrma,.bvh,.fbx,.glb,.gltf" hidden><p id="mv" role="status">.vrma / .bvh / .fbx / .glb に対応。画面に落としても読み込めます。ファイルはこの端末の中だけで使います</p>
+<p class="cr">見本の動きは Adobe Mixamo（mixamo.com）のものです。</p>
+<div id="ctl" hidden><input type="range" id="seek" min="0" max="1" step="0.001" value="0" aria-label="再生位置"><div class="g"><button id="play">止める</button><button id="stop">終える</button><button id="speed">1倍</button></div><label><input type="checkbox" id="still" checked>その場で動かす</label></div>
+<h2>揺れ</h2><label><input type="checkbox" id="sway" checked>服と髪を揺らす</label><label class="row">風<input type="range" id="wind" min="0" max="3" step="0.05" value="0" aria-label="風の強さ"></label></div>
+<h2>表示</h2><div id="tg"></div><label><input type="checkbox" id="wire">面の区切り</label>
+<h2>光の向き</h2><input type="range" id="light" min="-180" max="180" value="-20" aria-label="光の向き"><label><input type="checkbox" id="follow" checked>光をカメラと一緒に回す</label><label><input type="checkbox" id="spin">自動で回す</label></aside><div id="msg"><span class="pc">ドラッグで回転、ホイールで拡大、右ドラッグで移動</span><span class="sp">1本指で回転、2本指で拡大と移動</span></div>
+<script type="importmap">{"imports": {"three": "./three/three.module.js", "orbit": "./three/controls/OrbitControls.js", "gltf": "./three/loaders/GLTFLoader.js", "bvh": "./three/loaders/BVHLoader.js", "fbx": "./three/loaders/FBXLoader.js", "motion": "./motion.js", "cloth": "./cloth.js"}}</script>
+<script type="module">
+import * as THREE from "three"; import {OrbitControls} from "orbit"; import {GLTFLoader} from "gltf"; import {readMotion,Retarget,Springs} from "motion"; import {Cloth} from "cloth";
+const getCloth=async()=>(await fetch("cloth.json")).json();
+const $=i=>document.getElementById(i), st=$("stage"), REF={"front": "ref_front.webp", "side": "ref_side.webp", "back": "ref_back.webp"}, POSE={
+ "T": {
+  "label": "Tポーズ",
+  "bones": {}
+ },
+ "stand": {
+  "label": "立ち",
+  "bones": {
+   "LeftUpperArm": [
+    [
+     "y",
+     58
+    ],
+    [
+     "x",
+     -4
+    ]
+   ],
+   "LeftLowerArm": [
+    [
+     "y",
+     6
+    ]
+   ],
+   "LeftShoulder": [
+    [
+     "y",
+     4
+    ]
+   ],
+   "LeftSleeve": [
+    [
+     "y",
+     10
+    ]
+   ],
+   "LeftIndexProximal": [
+    [
+     "y",
+     14
+    ]
+   ],
+   "LeftIndexIntermediate": [
+    [
+     "y",
+     20
+    ]
+   ],
+   "LeftIndexDistal": [
+    [
+     "y",
+     10
+    ]
+   ],
+   "LeftMiddleProximal": [
+    [
+     "y",
+     14
+    ]
+   ],
+   "LeftMiddleIntermediate": [
+    [
+     "y",
+     20
+    ]
+   ],
+   "LeftMiddleDistal": [
+    [
+     "y",
+     10
+    ]
+   ],
+   "LeftRingProximal": [
+    [
+     "y",
+     14
+    ]
+   ],
+   "LeftRingIntermediate": [
+    [
+     "y",
+     20
+    ]
+   ],
+   "LeftRingDistal": [
+    [
+     "y",
+     10
+    ]
+   ],
+   "LeftLittleProximal": [
+    [
+     "y",
+     14
+    ]
+   ],
+   "LeftLittleIntermediate": [
+    [
+     "y",
+     20
+    ]
+   ],
+   "LeftLittleDistal": [
+    [
+     "y",
+     10
+    ]
+   ],
+   "RightUpperArm": [
+    [
+     "y",
+     -58
+    ],
+    [
+     "x",
+     -4
+    ]
+   ],
+   "RightLowerArm": [
+    [
+     "y",
+     -6
+    ]
+   ],
+   "RightShoulder": [
+    [
+     "y",
+     -4
+    ]
+   ],
+   "RightSleeve": [
+    [
+     "y",
+     -10
+    ]
+   ],
+   "RightIndexProximal": [
+    [
+     "y",
+     -14
+    ]
+   ],
+   "RightIndexIntermediate": [
+    [
+     "y",
+     -20
+    ]
+   ],
+   "RightIndexDistal": [
+    [
+     "y",
+     -10
+    ]
+   ],
+   "RightMiddleProximal": [
+    [
+     "y",
+     -14
+    ]
+   ],
+   "RightMiddleIntermediate": [
+    [
+     "y",
+     -20
+    ]
+   ],
+   "RightMiddleDistal": [
+    [
+     "y",
+     -10
+    ]
+   ],
+   "RightRingProximal": [
+    [
+     "y",
+     -14
+    ]
+   ],
+   "RightRingIntermediate": [
+    [
+     "y",
+     -20
+    ]
+   ],
+   "RightRingDistal": [
+    [
+     "y",
+     -10
+    ]
+   ],
+   "RightLittleProximal": [
+    [
+     "y",
+     -14
+    ]
+   ],
+   "RightLittleIntermediate": [
+    [
+     "y",
+     -20
+    ]
+   ],
+   "RightLittleDistal": [
+    [
+     "y",
+     -10
+    ]
+   ]
+  }
+ },
+ "wand": {
+  "label": "杖を持つ",
+  "wand": true,
+  "bones": {
+   "LeftUpperArm": [
+    [
+     "y",
+     58
+    ],
+    [
+     "x",
+     -4
+    ]
+   ],
+   "LeftLowerArm": [
+    [
+     "y",
+     6
+    ]
+   ],
+   "LeftShoulder": [
+    [
+     "y",
+     4
+    ]
+   ],
+   "LeftSleeve": [
+    [
+     "y",
+     10
+    ]
+   ],
+   "LeftIndexProximal": [
+    [
+     "y",
+     14
+    ]
+   ],
+   "LeftIndexIntermediate": [
+    [
+     "y",
+     20
+    ]
+   ],
+   "LeftIndexDistal": [
+    [
+     "y",
+     10
+    ]
+   ],
+   "LeftMiddleProximal": [
+    [
+     "y",
+     14
+    ]
+   ],
+   "LeftMiddleIntermediate": [
+    [
+     "y",
+     20
+    ]
+   ],
+   "LeftMiddleDistal": [
+    [
+     "y",
+     10
+    ]
+   ],
+   "LeftRingProximal": [
+    [
+     "y",
+     14
+    ]
+   ],
+   "LeftRingIntermediate": [
+    [
+     "y",
+     20
+    ]
+   ],
+   "LeftRingDistal": [
+    [
+     "y",
+     10
+    ]
+   ],
+   "LeftLittleProximal": [
+    [
+     "y",
+     14
+    ]
+   ],
+   "LeftLittleIntermediate": [
+    [
+     "y",
+     20
+    ]
+   ],
+   "LeftLittleDistal": [
+    [
+     "y",
+     10
+    ]
+   ],
+   "RightUpperArm": [
+    [
+     "y",
+     -58
+    ],
+    [
+     "x",
+     -4
+    ]
+   ],
+   "RightLowerArm": [
+    [
+     "y",
+     -8
+    ]
+   ],
+   "RightShoulder": [
+    [
+     "y",
+     -4
+    ]
+   ],
+   "RightSleeve": [
+    [
+     "y",
+     -10
+    ]
+   ],
+   "RightHand": [
+    [
+     "x",
+     -35
+    ]
+   ],
+   "RightLittleProximal": [
+    [
+     "y",
+     -61.0
+    ]
+   ],
+   "RightLittleIntermediate": [
+    [
+     "y",
+     -93.9
+    ]
+   ],
+   "RightLittleDistal": [
+    [
+     "y",
+     -37.4
+    ]
+   ],
+   "RightRingProximal": [
+    [
+     "y",
+     -39.3
+    ]
+   ],
+   "RightRingIntermediate": [
+    [
+     "y",
+     -89.9
+    ]
+   ],
+   "RightRingDistal": [
+    [
+     "y",
+     -34.8
+    ]
+   ],
+   "RightMiddleProximal": [
+    [
+     "y",
+     -28.7
+    ]
+   ],
+   "RightMiddleIntermediate": [
+    [
+     "y",
+     -77.3
+    ]
+   ],
+   "RightMiddleDistal": [
+    [
+     "y",
+     -42.0
+    ]
+   ],
+   "RightIndexProximal": [
+    [
+     "y",
+     -1.8
+    ]
+   ],
+   "RightIndexIntermediate": [
+    [
+     "y",
+     -31.7
+    ]
+   ],
+   "RightIndexDistal": [
+    [
+     "y",
+     -29.1
+    ]
+   ],
+   "RightThumbProximal": [
+    [
+     "x",
+     14.4
+    ],
+    [
+     "y",
+     6.6
+    ],
+    [
+     "z",
+     -18.9
+    ]
+   ],
+   "RightThumbIntermediate": [
+    [
+     "x",
+     3.2
+    ],
+    [
+     "y",
+     -3.2
+    ],
+    [
+     "z",
+     -10.9
+    ]
+   ],
+   "RightThumbDistal": [
+    [
+     "x",
+     -0.0
+    ],
+    [
+     "y",
+     0.0
+    ],
+    [
+     "z",
+     0.2
+    ]
+   ]
+  }
+ },
+ "wave": {
+  "label": "手を振る",
+  "bones": {
+   "LeftUpperArm": [
+    [
+     "y",
+     70
+    ]
+   ],
+   "LeftLowerArm": [
+    [
+     "y",
+     8
+    ]
+   ],
+   "LeftShoulder": [
+    [
+     "y",
+     4
+    ]
+   ],
+   "LeftSleeve": [
+    [
+     "y",
+     10
+    ]
+   ],
+   "LeftIndexProximal": [
+    [
+     "y",
+     14
+    ]
+   ],
+   "LeftIndexIntermediate": [
+    [
+     "y",
+     20
+    ]
+   ],
+   "LeftIndexDistal": [
+    [
+     "y",
+     10
+    ]
+   ],
+   "LeftMiddleProximal": [
+    [
+     "y",
+     14
+    ]
+   ],
+   "LeftMiddleIntermediate": [
+    [
+     "y",
+     20
+    ]
+   ],
+   "LeftMiddleDistal": [
+    [
+     "y",
+     10
+    ]
+   ],
+   "LeftRingProximal": [
+    [
+     "y",
+     14
+    ]
+   ],
+   "LeftRingIntermediate": [
+    [
+     "y",
+     20
+    ]
+   ],
+   "LeftRingDistal": [
+    [
+     "y",
+     10
+    ]
+   ],
+   "LeftLittleProximal": [
+    [
+     "y",
+     14
+    ]
+   ],
+   "LeftLittleIntermediate": [
+    [
+     "y",
+     20
+    ]
+   ],
+   "LeftLittleDistal": [
+    [
+     "y",
+     10
+    ]
+   ],
+   "RightUpperArm": [
+    [
+     "y",
+     -20
+    ]
+   ],
+   "RightLowerArm": [
+    [
+     "y",
+     95
+    ]
+   ],
+   "RightShoulder": [
+    [
+     "y",
+     0
+    ]
+   ],
+   "RightSleeve": [
+    [
+     "y",
+     0
+    ]
+   ],
+   "RightIndexProximal": [
+    [
+     "y",
+     -4
+    ]
+   ],
+   "RightIndexIntermediate": [
+    [
+     "y",
+     -4
+    ]
+   ],
+   "RightIndexDistal": [
+    [
+     "y",
+     -4
+    ]
+   ],
+   "RightMiddleProximal": [
+    [
+     "y",
+     -4
+    ]
+   ],
+   "RightMiddleIntermediate": [
+    [
+     "y",
+     -4
+    ]
+   ],
+   "RightMiddleDistal": [
+    [
+     "y",
+     -4
+    ]
+   ],
+   "RightRingProximal": [
+    [
+     "y",
+     -4
+    ]
+   ],
+   "RightRingIntermediate": [
+    [
+     "y",
+     -4
+    ]
+   ],
+   "RightRingDistal": [
+    [
+     "y",
+     -4
+    ]
+   ],
+   "RightLittleProximal": [
+    [
+     "y",
+     -4
+    ]
+   ],
+   "RightLittleIntermediate": [
+    [
+     "y",
+     -4
+    ]
+   ],
+   "RightLittleDistal": [
+    [
+     "y",
+     -4
+    ]
+   ],
+   "Head": [
+    [
+     "y",
+     6
+    ]
+   ]
+  }
+ },
+ "walk": {
+  "label": "歩く",
+  "bones": {
+   "LeftUpperArm": [
+    [
+     "y",
+     70
+    ],
+    [
+     "x",
+     16
+    ]
+   ],
+   "LeftLowerArm": [
+    [
+     "y",
+     8
+    ]
+   ],
+   "LeftShoulder": [
+    [
+     "y",
+     4
+    ]
+   ],
+   "LeftSleeve": [
+    [
+     "y",
+     10
+    ]
+   ],
+   "LeftIndexProximal": [
+    [
+     "y",
+     14
+    ]
+   ],
+   "LeftIndexIntermediate": [
+    [
+     "y",
+     20
+    ]
+   ],
+   "LeftIndexDistal": [
+    [
+     "y",
+     10
+    ]
+   ],
+   "LeftMiddleProximal": [
+    [
+     "y",
+     14
+    ]
+   ],
+   "LeftMiddleIntermediate": [
+    [
+     "y",
+     20
+    ]
+   ],
+   "LeftMiddleDistal": [
+    [
+     "y",
+     10
+    ]
+   ],
+   "LeftRingProximal": [
+    [
+     "y",
+     14
+    ]
+   ],
+   "LeftRingIntermediate": [
+    [
+     "y",
+     20
+    ]
+   ],
+   "LeftRingDistal": [
+    [
+     "y",
+     10
+    ]
+   ],
+   "LeftLittleProximal": [
+    [
+     "y",
+     14
+    ]
+   ],
+   "LeftLittleIntermediate": [
+    [
+     "y",
+     20
+    ]
+   ],
+   "LeftLittleDistal": [
+    [
+     "y",
+     10
+    ]
+   ],
+   "RightUpperArm": [
+    [
+     "y",
+     -70
+    ],
+    [
+     "x",
+     -20
+    ]
+   ],
+   "RightLowerArm": [
+    [
+     "y",
+     -8
+    ]
+   ],
+   "RightShoulder": [
+    [
+     "y",
+     -4
+    ]
+   ],
+   "RightSleeve": [
+    [
+     "y",
+     -10
+    ]
+   ],
+   "RightIndexProximal": [
+    [
+     "y",
+     -14
+    ]
+   ],
+   "RightIndexIntermediate": [
+    [
+     "y",
+     -20
+    ]
+   ],
+   "RightIndexDistal": [
+    [
+     "y",
+     -10
+    ]
+   ],
+   "RightMiddleProximal": [
+    [
+     "y",
+     -14
+    ]
+   ],
+   "RightMiddleIntermediate": [
+    [
+     "y",
+     -20
+    ]
+   ],
+   "RightMiddleDistal": [
+    [
+     "y",
+     -10
+    ]
+   ],
+   "RightRingProximal": [
+    [
+     "y",
+     -14
+    ]
+   ],
+   "RightRingIntermediate": [
+    [
+     "y",
+     -20
+    ]
+   ],
+   "RightRingDistal": [
+    [
+     "y",
+     -10
+    ]
+   ],
+   "RightLittleProximal": [
+    [
+     "y",
+     -14
+    ]
+   ],
+   "RightLittleIntermediate": [
+    [
+     "y",
+     -20
+    ]
+   ],
+   "RightLittleDistal": [
+    [
+     "y",
+     -10
+    ]
+   ],
+   "LeftUpperLeg": [
+    [
+     "x",
+     -24
+    ]
+   ],
+   "LeftLowerLeg": [
+    [
+     "x",
+     10
+    ]
+   ],
+   "RightUpperLeg": [
+    [
+     "x",
+     15
+    ]
+   ],
+   "RightLowerLeg": [
+    [
+     "x",
+     14
+    ]
+   ],
+   "RightFoot": [
+    [
+     "x",
+     16
+    ]
+   ],
+   "Skirt0_1": [
+    [
+     "x",
+     -16
+    ]
+   ],
+   "Skirt1_1": [
+    [
+     "x",
+     -14
+    ]
+   ],
+   "Skirt7_1": [
+    [
+     "x",
+     -6
+    ]
+   ],
+   "Skirt4_1": [
+    [
+     "x",
+     19
+    ]
+   ],
+   "Skirt3_1": [
+    [
+     "x",
+     12
+    ]
+   ],
+   "Skirt5_1": [
+    [
+     "x",
+     19
+    ]
+   ],
+   "Spine": [
+    [
+     "z",
+     -5
+    ]
+   ],
+   "Head": [
+    [
+     "z",
+     5
+    ]
+   ],
+   "Skirt6_1": [
+    [
+     "x",
+     6
+    ]
+   ]
+  }
+ }
+};
+const r=new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true}); r.setPixelRatio(Math.min(2,devicePixelRatio)); st.append(r.domElement); const sc=new THREE.Scene(); sc.background=new THREE.Color("#f7f6f4"); const cam=new THREE.PerspectiveCamera(20,1,.1,50), oc=new OrbitControls(cam,r.domElement); oc.enableDamping=true; oc.minDistance=.6; oc.maxDistance=12;
+const L={value:new THREE.Vector3(-.3,.52,.8).normalize()}, VS=`varying vec2 u;varying vec3 n;void main(){u=uv;n=normal;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`;
+const FS=`uniform vec3 L,base,tint,spec,back;uniform float t,s,so,hm,ht,hb;uniform sampler2D map,mask;varying vec2 u;varying vec3 n;
+void main(){vec3 b=base;if(ht>.5)b*=texture2D(map,u).rgb;if(hb>.5&&!gl_FrontFacing)b=back;float h=dot(normalize(n),L)*.5+.5;if(hm>.5)h+=texture2D(mask,u).r-.5;float f=max(s,fwidth(h)*.7);vec3 c=mix(b*tint,b,smoothstep(t-f,t+f,h));c=mix(c,spec,so*smoothstep(.9-f,.9+f,h));gl_FragColor=vec4(c,1.);
+#include <colorspace_fragment>
+}`;
+self.createImageBitmap=undefined; // 画像を <img> で読ませる
+const GLB={vrc:["model.json",2578190]};
+async function getGLB(k){const [f,size]=GLB[k],q=await fetch(f);if(!q.ok)throw Error("HTTP "+q.status);const rd=q.body.getReader(),ch=[];let n=0;for(;;){const {done,value}=await rd.read();if(done)break;ch.push(value);n+=value.length;$("info").textContent=`読み込み中 ${(n/1e6).toFixed(1)} / ${(size/1e6).toFixed(1)} MB`}return unb64(JSON.parse(await new Blob(ch).text()).base64)}
+const unb64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+const WM=new THREE.LineBasicMaterial({color:"#1565c0"}), models={}; let cur="vrc", wire=false, parts=[];
+// VRChat 用: 骨と表情で動く面。輪郭線は同じ面を裏返して、シェーダーで太らせて描く
+const HEAD=`#include <common>
+#include <morphtarget_pars_vertex>
+#include <skinning_pars_vertex>
+varying vec2 u;varying vec3 n;uniform float W;attribute vec3 color;attribute vec4 cpos;attribute vec3 cnor;`, BODY=`u=uv;
+#include <beginnormal_vertex>
+#include <skinbase_vertex>
+#include <skinnormal_vertex>
+#include <begin_vertex>
+#include <morphtarget_vertex>
+#include <skinning_vertex>
+n=normalize(mix(objectNormal,cnor,cpos.w));transformed=mix(transformed,cpos.xyz,cpos.w);`;
+const VSR=HEAD+`void main(){`+BODY+`transformed+=n*W*color.r;if(W>0.)transformed+=normalize(transformed-cameraPosition)*.003*(1.-color.r);gl_Position=projectionMatrix*modelViewMatrix*vec4(transformed,1.);}`;
+const FSR=`uniform vec3 L;uniform sampler2D map,shade,mask;varying vec2 u;varying vec3 n;
+void main(){vec3 m=texture2D(mask,u).rgb;float h=dot(normalize(n),L)*.5+.5,x=h*m.r,f=max(.006,fwidth(x)*.7),lit=smoothstep(.35-f,.35+f,x);vec3 c=mix(texture2D(shade,u).rgb,texture2D(map,u).rgb,lit);c=mix(c,vec3(1.,.871,.448),smoothstep(.81,.83,h)*m.g);if(!gl_FrontFacing)c=mix(c,mix(vec3(.448,.307,.214),vec3(.665,.546,.417),lit),m.b);gl_FragColor=vec4(c,1.);
+#include <colorspace_fragment>
+}`;
+async function loadRig(g,js,M){M.rig={bones:{},faces:[],order:[],rest:{}};g.scene.updateMatrixWorld(true);g.scene.traverse(o=>{if(o.isBone){M.rig.bones[o.name]=o;M.rig.order.push(o.name);M.rig.rest[o.name]=o.getWorldPosition(new THREE.Vector3())}});M.rig.spring=new Springs(M.rig.bones,M.rig.rest);const sk=[];g.scene.traverse(o=>{if(o.isSkinnedMesh)sk.push(o)});
+ for(const o of sk){const md=js.materials.find(m=>m.name===o.material.name),e=md.extras,t={};for(const [n,i] of [["map",md.pbrMetallicRoughness.baseColorTexture.index],["shade",e.shade],["mask",e.mask]]){const q=(await g.parser.getDependency("texture",i));q.colorSpace=n==="mask"?THREE.NoColorSpace:THREE.SRGBColorSpace;q.anisotropy=8;q.needsUpdate=true;t[n]={value:q}}
+  o.material=new THREE.ShaderMaterial({vertexShader:VSR,fragmentShader:FSR,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:0,polygonOffsetUnits:0,uniforms:{L,W:{value:0},...t}});o.frustumCulled=false;M.tri+=o.geometry.index.count/3;const wand=/^Wand/.test(o.name)||/^Wand/.test(o.parent.name);o.userData.group=wand?"wand":"body";M.parts.push(o);if(o.morphTargetInfluences)M.rig.faces.push(o);
+  const add=(m,k)=>{const l=new THREE.SkinnedMesh(o.geometry,m);l.bind(o.skeleton,o.bindMatrix);l.frustumCulled=false;l.morphTargetInfluences=o.morphTargetInfluences;l.morphTargetDictionary=o.morphTargetDictionary;l.userData={...o.userData,[k]:true};o.parent.add(l);M.parts.push(l)};
+  add(new THREE.ShaderMaterial({vertexShader:VSR,fragmentShader:`uniform vec3 C;void main(){gl_FragColor=vec4(C,1.);\n#include <colorspace_fragment>\n}`,side:THREE.BackSide,uniforms:{W:{value:.0018},C:{value:new THREE.Vector3(...e.line)}}}),"line");
+  add(new THREE.ShaderMaterial({vertexShader:VSR,fragmentShader:`void main(){gl_FragColor=vec4(.08,.4,.75,1.);}`,wireframe:true,uniforms:{W:{value:0}}}),"wires")}
+ {const d=await getCloth(),gs=[...new Set(M.parts.filter(o=>o.userData.group==="body").map(o=>o.geometry))];M.rig.cloth=new Cloth(M.rig.bones,M.rig.rest,sk[0].skeleton.bones.map(b=>b.name),gs[0],d);for(const g of gs){g.setAttribute("cpos",M.rig.cloth.cpos);g.setAttribute("cnor",M.rig.cloth.cnor)}
+ for(const o of M.parts)if(!o.geometry.attributes.cpos){const n=o.geometry.attributes.position.count;o.geometry.setAttribute("cpos",new THREE.BufferAttribute(new Float32Array(n*4),4));o.geometry.setAttribute("cnor",new THREE.BufferAttribute(new Float32Array(n*3),3))}}
+ return M}
+async function load(k){const bin=await getGLB(k), g=await new GLTFLoader().parseAsync(bin.buffer,""), js=g.parser.json, M={parts:[],tri:0,line:0,root:g.scene};
+ if(k==="vrc")return loadRig(g,js,M);
+ for(const o of [...g.scene.children[0].children]){const md=js.materials.find(m=>m.name===o.material.name), e=md.extras; M.parts.push(o);
+  if(e.line){M.line+=o.geometry.index.count/3;o.material=new THREE.MeshBasicMaterial({color:new THREE.Color().fromArray(md.pbrMetallicRoughness.baseColorFactor)});continue}
+  M.tri+=o.geometry.index.count/3; const q=e.mask!=null?await g.parser.getDependency("texture",e.mask):null; if(q){q.colorSpace=THREE.NoColorSpace;q.flipY=false} const m=o.material.map; for(const t of [m,q]) if(t) t.anisotropy=8;
+  o.material=new THREE.ShaderMaterial({vertexShader:VS,fragmentShader:FS,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:0,polygonOffsetUnits:0,uniforms:{L,base:{value:new THREE.Color().fromArray(md.pbrMetallicRoughness.baseColorFactor)},tint:{value:new THREE.Vector3(...e.tint)},spec:{value:new THREE.Vector3(...(e.spec||[1,1,1]))},so:{value:e.spec?1:0},back:{value:new THREE.Vector3(...(e.back||[1,1,1]))},hb:{value:e.back?1:0},t:{value:e.t},s:{value:e.soft},map:{value:m},mask:{value:q},ht:{value:m?1:0},hm:{value:q?1:0}}})}
+ return M}
+async function show(k){cur=k;try{const M=await(models[k]??=load(k));if(cur!==k)return;for(const c of [...sc.children])sc.remove(c);sc.add(M.root);parts=M.parts;rig=M.rig||null;$("rig").style.display=rig?"":"none";for(const l of $("tg").children)l.style.display=rig&&/髪|小物|杖/.test(l.textContent)?"none":"";upd();$("info").textContent=rig?`VRChat 用。${M.tri.toLocaleString()} 三角形（杖を含む）、骨 ${Object.keys(rig.bones).length}、材質 2。輪郭線は面を使わず、シェーダーで描いています`:`${M.tri.toLocaleString()} 三角形（ほかに輪郭線の面 ${M.line.toLocaleString()}）`;window.READY=k}catch(e){delete models[k];$("info").textContent="モデルを読み込めませんでした: "+e}}
+const V={"正面":[0,.8,5.16,"front"],"右側面":[-90,.8,5.16,"side"],"背面":[180,.8,5.16,"back"]}; let az=0;
+const off=new THREE.Vector3();   // カメラが後を追った量
+function go(k){const [a,h,d,f]=V[k], q=a*Math.PI/180; oc.target.set(off.x,h,off.z); cam.position.set(off.x+Math.sin(q)*d,h,off.z+Math.cos(q)*d); oc.update(); if(side&&REF[f])$("refimg").src=REF[f]}
+// 三面図を左に並べ、同じ向きから見る。押してあるボタンをもう一度押すと閉じる
+let side="";function compare(k){side=side===k?"":k;document.body.classList.toggle("cmp",!!side);for(const b of $("views").children){const o=b.textContent===side;b.classList.toggle("on",o);b.setAttribute("aria-pressed",o)}size();if(side)go(side)}
+for(const k in V){const b=document.createElement("button");b.textContent=k;b.setAttribute("aria-pressed",false);b.onclick=()=>compare(k);$("views").append(b)}
+const T={"輪郭線":o=>o.userData.line,"髪":o=>o.userData.group==="hair","小物":o=>o.userData.group==="accessories","杖":o=>o.userData.group==="wand"}, on={}; const upd=()=>{for(const o of parts){if(rig){const w=o.userData.group!=="wand"||POSE[pose].wand&&!move;o.visible=!!w&&(o.userData.wires?wire:o.userData.line?on["輪郭線"]&&!wire:true);if(!o.userData.line&&!o.userData.wires)o.material.polygonOffsetFactor=o.material.polygonOffsetUnits=wire?1:0;continue}o.visible=Object.keys(T).every(k=>on[k]||!T[k](o))&&!(wire&&o.userData.line);if(o.userData.line)continue;if(wire&&!o.userData.w){o.userData.w=new THREE.LineSegments(new THREE.WireframeGeometry(o.geometry),WM);o.add(o.userData.w)}if(o.userData.w)o.userData.w.visible=wire;o.material.polygonOffsetFactor=o.material.polygonOffsetUnits=wire?1:0}};
+for(const k in T){on[k]=true;const l=document.createElement("label"),c=document.createElement("input");c.type="checkbox";c.checked=true;c.onchange=()=>{on[k]=c.checked;upd()};l.append(c,k);$("tg").append(l)}
+let rig=null,move=null,playing=true,rate=1,mt=0,blinkT=2.5,pose="stand",face="",want={},infl={};const AX={x:new THREE.Vector3(1,0,0),y:new THREE.Vector3(0,0,-1),z:new THREE.Vector3(0,1,0)},FACE={"ふつう":"","まばたき":"blink","笑顔":"joy","ほほえみ":"fun","怒り":"angry","悲しみ":"sorrow","驚き":"surprised","照れ":"shy","あ":"vrc.v_aa","い":"vrc.v_ih","う":"vrc.v_ou","え":"vrc.v_e","お":"vrc.v_oh"};
+const mark=(id,f)=>{for(const b of $(id).children)b.classList.toggle("on",f(b))};
+function setPose(k){pose=k;endMove();want={};for(const [n,rs] of Object.entries(POSE[k].bones)){const q=new THREE.Quaternion();for(const [a,d] of rs)q.premultiply(new THREE.Quaternion().setFromAxisAngle(AX[a],d*Math.PI/180));want[n]=q}mark("poses",b=>b.dataset.k===k);upd()}
+function setFace(k){face=k;mark("faces",b=>b.dataset.k===k)}
+// 動作の表情の名前 → ミントの表情
+const EX={happy:"joy",relaxed:"fun",angry:"angry",sad:"sorrow",surprised:"surprised",blink:"blink",blinkLeft:"blink_left",blinkRight:"blink_right",aa:"vrc.v_aa",ih:"vrc.v_ih",ou:"vrc.v_ou",ee:"vrc.v_e",oh:"vrc.v_oh"},SPR=/^(Skirt\d|LeftTail|RightTail|LeftSleeve|RightSleeve)/;
+function applyMove(){const s=move.sample(mt,$("still").checked),W={};for(const n of rig.order){const b=rig.bones[n],p=W[b.parent.name]||new THREE.Quaternion();if(s.rot[n]){W[n]=s.rot[n];b.quaternion.copy(p.clone().invert().multiply(W[n]))}else{if(!SPR.test(n))b.quaternion.copy(/Thumb|Index|Middle|Ring|Little/.test(n)&&want[n]||new THREE.Quaternion());W[n]=p.clone().multiply(b.quaternion)}}rig.bones.Hips.position.copy(s.hips);return s.face}
+// 間隔が空いたコマは細かく分けて進める（1コマで体が大きく動くと、布がついていけない）
+function animate(dt){const n=Math.min(rig&&rig.cloth.cost>13?4:24,Math.max(1,Math.ceil(dt/.023)));const t=performance.now();for(let i=0;i<n;i++)animate1(dt/n,i===n-1);rig&&rig.cloth.pace(performance.now()-t)}
+function animate1(dt,draw=true){if(!rig)return;const a=1-Math.exp(-dt*9),I=new THREE.Quaternion(),sway=$("sway").checked;let mf={};
+ if(move){if(playing&&!seeking)mt=(mt+dt*rate)%move.duration;const f=applyMove();for(const k in f)if(EX[k])mf[EX[k]]=f[k];if(!seeking)$("seek").value=mt/move.duration}
+ else{for(const n in rig.bones)if(!(sway&&SPR.test(n)))rig.bones[n].quaternion.slerp(want[n]||I,a);rig.bones.Hips.position.lerp(rig.rest.Hips,a)}
+ if(sway){if(!rig.on)rig.spring.reset();rig.bones.Hips.updateWorldMatrix(true,true);if(!rig.on)rig.cloth.reset();rig.spring.step(dt,+$("wind").value);rig.cloth.step(dt,+$("wind").value,draw)}else if(move)for(const n in rig.bones)if(SPR.test(n))rig.bones[n].quaternion.slerp(I,a);if(rig.on&&!sway)rig.cloth.off();rig.on=sway;
+ blinkT-=dt;if(blinkT<-.16)blinkT=2+Math.random()*3.5;const bl=!window.NOBLINK&&!mf.blink&&(!face||face.startsWith("vrc"))&&!Object.values(mf).some(v=>v>.2)&&blinkT<0?1:0;
+ for(const o of rig.faces)for(const n in o.morphTargetDictionary){const i=o.morphTargetDictionary[n],w=Math.max(n===face?1:0,face?0:mf[n]||0,n==="blink"?bl:0);o.morphTargetInfluences[i]+=(w-o.morphTargetInfluences[i])*Math.min(1,n==="blink"?dt*28:a*2)}}
+let seeking=false;
+async function openMove(buf,name,label){try{const s=await readMotion(buf,name);while(!rig)await new Promise(r=>setTimeout(r,60));setPoseOnly("stand");move=new Retarget(s,rig.rest);mt=0;playing=true;$("play").textContent="止める";$("ctl").hidden=false;$("mv").textContent=`${label||name}（${move.duration.toFixed(1)} 秒）`;mark("moves",b=>b.dataset.k===label);if(MOVES[label])$("still").checked=label==="歩く";mark("poses",()=>false);applyMove();rig.spring.reset();rig.on=false;upd()}catch(e){$("mv").textContent=`${name} を読み込めませんでした。${e.message}`;console.warn(e)}}
+function endMove(){if(!move)return;move=null;$("ctl").hidden=true;$("mv").textContent=".vrma / .bvh / .fbx / .glb に対応。画面に落としても読み込めます。ファイルはこの端末の中だけで使います";mark("moves",()=>false);mark("poses",b=>b.dataset.k===pose);upd()}
+function setPoseOnly(k){const m=move;move=null;setPose(k);move=m}
+const btn=(id,t,k,f)=>{const b=document.createElement("button");b.textContent=t;b.dataset.k=k;b.onclick=()=>f(k);$(id).append(b)};for(const k in POSE)btn("poses",POSE[k].label,k,setPose);for(const t in FACE)btn("faces",t,FACE[t],setFace);
+const MOVES={"歩く": "歩く", "待つ": "待つ", "手を振る": "手を振る", "おじぎ": "おじぎ", "まわる": "まわる"};let MV_=null;const getMoves=()=>MV_??=fetch("moves.json").then(r=>{if(!r.ok)throw Error("HTTP "+r.status);return r.json()}).catch(e=>{MV_=null;throw e});for(const t in MOVES)btn("moves",t,t,async()=>openMove(unb64((await getMoves())[t]).buffer,"sample.vrma",t));
+$("pick").onclick=()=>$("file").click();$("file").onchange=async e=>{const f=e.target.files[0];if(f)await openMove(await f.arrayBuffer(),f.name);e.target.value=""};
+addEventListener("dragover",e=>{e.preventDefault();document.body.classList.add("drop")});addEventListener("dragleave",e=>{if(!e.relatedTarget)document.body.classList.remove("drop")});addEventListener("drop",async e=>{e.preventDefault();document.body.classList.remove("drop");const f=e.dataTransfer.files[0];if(f)openMove(await f.arrayBuffer(),f.name)});
+$("play").onclick=()=>{playing=!playing;$("play").textContent=playing?"止める":"再生"};$("stop").onclick=()=>setPose("stand");$("speed").onclick=()=>{rate=rate===1?.5:rate===.5?.25:1;$("speed").textContent={1:"1倍",.5:"0.5倍",.25:"0.25倍"}[rate]};$("seek").oninput=e=>{seeking=true;mt=e.target.value*move.duration};$("seek").onchange=()=>{seeking=false};
+$("wire").onchange=e=>{wire=e.target.checked;upd()};setPose("stand");setFace("");show("vrc");
+function size(){const w=st.clientWidth,h=st.clientHeight;r.setSize(w,h);cam.aspect=w/h;cam.fov=2*Math.atan(Math.tan(Math.PI/18)*Math.max(1,.5/cam.aspect))*180/Math.PI;cam.updateProjectionMatrix()} addEventListener("resize",size); size(); go("正面");
+let last=0;// 動き回る動作では、カメラがゆっくり後を追う
+const chase=dt=>{if(!rig)return;const h=rig.bones.Hips.position,on=move&&!$("still").checked,k=1-Math.exp(-dt*4.5),x=((on?h.x:0)-off.x)*k,z=((on?h.z:0)-off.z)*k;off.x+=x;off.z+=z;oc.target.x+=x;oc.target.z+=z;cam.position.x+=x;cam.position.z+=z};
+const tick=dt=>{chase(dt);oc.autoRotate=$("spin").checked;oc.update(dt);animate(dt);const c=$("follow").checked?Math.atan2(cam.position.x-oc.target.x,cam.position.z-oc.target.z):0,a=c+$("light").value*Math.PI/180;L.value.set(Math.sin(a)*.854,.52,Math.cos(a)*.854).normalize();r.render(sc,cam)};r.setAnimationLoop(now=>{const dt=Math.min(.5,(now-last)/1000);last=now;if(!window.HOLD)tick(dt)}); window.tick=tick;window.camAt=(x,y,z,tx,ty,tz)=>{oc.target.set(tx,ty,tz);cam.position.set(x,y,z);oc.update()};window.go=go;window.setPose=setPose;window.setFace=setFace;window.openMove=openMove;window.MV=()=>({move,rig,mt});window.seekTo=t=>{playing=false;mt=t};
+</script></body></html>
