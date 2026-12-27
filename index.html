@@ -990,7 +990,7 @@ void main(){vec3 b=base;if(ht>.5)b*=texture2D(map,u).rgb;if(hb>.5&&!gl_FrontFaci
 #include <colorspace_fragment>
 }`;
 self.createImageBitmap=undefined; // 画像を <img> で読ませる
-const GLB={vrc:["model.json",2578190]};
+const GLB={vrc:["model.json",2569526]};
 async function getGLB(k){const [f,size]=GLB[k],q=await fetch(f);if(!q.ok)throw Error("HTTP "+q.status);const rd=q.body.getReader(),ch=[];let n=0;for(;;){const {done,value}=await rd.read();if(done)break;ch.push(value);n+=value.length;$("info").textContent=`読み込み中 ${(n/1e6).toFixed(1)} / ${(size/1e6).toFixed(1)} MB`}return unb64(JSON.parse(await new Blob(ch).text()).base64)}
 const unb64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
 const WM=new THREE.LineBasicMaterial({color:"#1565c0"}), models={}; let cur="vrc", wire=false, parts=[];
