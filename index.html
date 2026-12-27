@@ -1,4 +1,4 @@
-<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>MintMage 3D ビューア</title><meta name="description" content="アニメ調の人物3Dモデルを回して見るビューア。光の向き、輪郭線や髪などの表示を切り替えられ、三面図と横に並べて見比べられる。表情と姿勢のボタン、歩く・手を振る・おじぎ・まわるなどの動きの再生、服と髪の揺れがある。緑のリボンのツインテールとクリーム色のローブの魔法使い。">
+<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>MintMage 3D ビューア</title><meta name="description" content="Claude Opus5.6とP-H3-imageを使って制作したオリジナルキャラモデル「ミント」です Vroidの素体、VRchatのレギュレーションをベンチマークにしてAI制作しました ※転載、再配布禁止です">
 <style>
 :root{--ink:#3a2a20;--paper:#f7f6f4;--card:#fffdf8;--line:#d9ccb8;--green:#2f7a55;--gold:#a9792a}
 *{box-sizing:border-box}html,body{margin:0;height:100%;background:var(--paper);color:var(--ink);font:14px/1.5 "Yu Gothic UI","Hiragino Sans",sans-serif;overflow:hidden}
@@ -8,12 +8,12 @@ aside{position:fixed;right:0;top:0;bottom:0;width:264px;background:var(--card);b
 h1{font-size:17px;margin:0 0 2px}p{margin:0 0 14px;font-size:12px;color:#7a6858}h2{font-size:12px;margin:18px 0 6px;color:var(--gold);font-weight:700}
 .g{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}button{font:inherit;font-size:13px;padding:7px 4px;border:1px solid var(--line);background:#fff;border-radius:6px;color:var(--ink);cursor:pointer}button:hover{border-color:var(--green)}button.on{background:var(--green);border-color:var(--green);color:#fff}button:focus-visible,input:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 label{display:flex;align-items:center;gap:8px;padding:4px 0;cursor:pointer}input[type=range]{width:100%;accent-color:var(--green)}input[type=checkbox]{accent-color:var(--green);width:16px;height:16px}
-#mv{margin:6px 0 4px}.wide{width:100%;margin-top:6px}.row input{flex:1}[hidden]{display:none!important}body.drop #stage::after{content:'ここに落とすとモーションを読み込みます';position:absolute;inset:16px;border:2px dashed var(--green);border-radius:12px;display:grid;place-items:center;background:#f7f6f4cc;color:var(--green);font-size:16px}
+#about{color:var(--ink);line-height:1.7;margin-bottom:8px;word-break:auto-phrase;text-wrap:pretty}#mv{margin:6px 0 4px}.wide{width:100%;margin-top:6px}.row input{flex:1}[hidden]{display:none!important}body.drop #stage::after{content:'ここに落とすとモーションを読み込みます';position:absolute;inset:16px;border:2px dashed var(--green);border-radius:12px;display:grid;place-items:center;background:#f7f6f4cc;color:var(--green);font-size:16px}
 #msg{position:fixed;left:20px;bottom:16px;font-size:12px;color:#7a6858}
 @media(max-width:720px){aside{top:auto;left:0;width:100%;height:42%;border-left:0;border-top:1px solid var(--line)}#stage{inset:0 0 42% 0}#ref{width:50%;bottom:42%}body.cmp #stage{left:50%}#msg{left:12px;bottom:calc(42% + 8px);pointer-events:none}}
 .sp{display:none}@media(pointer:coarse){.pc{display:none}.sp{display:inline}button{min-height:44px}label{min-height:40px}}
 </style></head><body><div id="ref"><img id="refimg" alt="参考画"></div><div id="stage"></div>
-<aside><h1>MintMage</h1><p id="info">読み込み中</p>
+<aside><h1>MintMage</h1><p id="about">Claude Opus5.6とP-H3-imageを使って制作したオリジナルキャラモデル「ミント」です<br>Vroidの素体、VRchatのレギュレーションをベンチマークにしてAI制作しました<br>※転載、再配布禁止です</p><p id="info">読み込み中</p>
 <h2>三面図と見比べる</h2><div class="g" id="views"></div>
 <div id="rig"><h2>姿勢</h2><div class="g" id="poses"></div><h2>表情</h2><div class="g" id="faces"></div>
 <h2>モーション</h2><div class="g" id="moves"></div><button id="pick" class="wide">ファイルを読み込む</button><input type="file" id="file" accept=".vrma,.bvh,.fbx,.glb,.gltf" hidden><p id="mv" role="status">.vrma / .bvh / .fbx / .glb に対応。画面に落としても読み込めます。ファイルはこの端末の中だけで使います</p>
